@@ -9,7 +9,13 @@
 #else
 #include "mbedtls/sha1.h"   // for SHA1 on ESP32
 #include "esp_efuse.h"
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#include "esp_chip_info.h"
+#include "esp_mac.h"
+#define WLED_NO_ADC_CAL  // esp_adc_cal was removed in IDF 5.x
+#else
 #include "esp_adc_cal.h"
+#endif
 #include "esp_heap_caps.h"
 #endif
 
@@ -1049,9 +1055,15 @@ String computeSHA1(const String& input) {
     mbedtls_sha1_context ctx;
 
     mbedtls_sha1_init(&ctx);
+    #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    mbedtls_sha1_starts(&ctx);
+    mbedtls_sha1_update(&ctx, (const unsigned char*)input.c_str(), input.length());
+    mbedtls_sha1_finish(&ctx, shaResult);
+    #else
     mbedtls_sha1_starts_ret(&ctx);
     mbedtls_sha1_update_ret(&ctx, (const unsigned char*)input.c_str(), input.length());
     mbedtls_sha1_finish_ret(&ctx, shaResult);
+    #endif
     mbedtls_sha1_free(&ctx);
 
     // Convert to hexadecimal string
@@ -1072,11 +1084,14 @@ String generateDeviceFingerprint() {
   esp_chip_info(&chip_info);
   esp_efuse_mac_get_default((uint8_t*)fp);
   fp[1] ^= ESP.getFlashChipSize();
-  #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 4)
+  #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+  fp[0] ^= chip_info.revision | (chip_info.model << 16);
+  #elif ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 4)
   fp[0] ^= chip_info.full_revision | (chip_info.model << 16);
   #else
   fp[0] ^= chip_info.revision | (chip_info.model << 16);
   #endif
+  #ifndef WLED_NO_ADC_CAL
   // mix in ADC calibration data:
   esp_adc_cal_characteristics_t ch;
   #if SOC_ADC_MAX_BITWIDTH == 13 // S2 has 13 bit ADC
@@ -1097,6 +1112,7 @@ String generateDeviceFingerprint() {
       fp[1] ^= ch.high_curve[i];
     }
   }
+  #endif
   char fp_string[17];  // 16 hex chars + null terminator
   sprintf(fp_string, "%08X%08X", fp[1], fp[0]);
   return String(fp_string);

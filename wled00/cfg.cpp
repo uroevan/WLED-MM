@@ -756,6 +756,11 @@ void serializeConfig() {
     if (ethernetBoards[ethernetType].eth_mdc>=0)       pins.add(ethernetBoards[ethernetType].eth_mdc);
     if (ethernetBoards[ethernetType].eth_mdio>=0)      pins.add(ethernetBoards[ethernetType].eth_mdio);
     switch (ethernetBoards[ethernetType].eth_clk_mode) {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+      case EMAC_CLK_EXT_IN:
+        pins.add(50);
+        break;
+#endif
       case ETH_CLOCK_GPIO0_IN:
       case ETH_CLOCK_GPIO0_OUT:
         pins.add(0);

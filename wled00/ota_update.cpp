@@ -3,7 +3,12 @@
 
 #ifdef ESP32
 #include <esp_ota_ops.h>
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#include <esp_flash.h>
+#include <esp_app_format.h>
+#else
 #include <esp_spi_flash.h>
+#endif
 #include <mbedtls/sha256.h>
 
 #if !(ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 0, 0))

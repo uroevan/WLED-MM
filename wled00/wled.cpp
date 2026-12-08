@@ -1,5 +1,8 @@
 #define WLED_DEFINE_GLOBAL_VARS //only in one source file, wled.cpp!
 #include "wled.h"
+#if defined(ARDUINO_ARCH_ESP32) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#include <esp_chip_info.h>
+#endif
 #include "wled_ethernet.h"
 #include <Arduino.h>
 #ifdef ARDUINO_ARCH_ESP32
@@ -40,7 +43,7 @@
     #error please fix your build environment. only one CONFIG_IDF_TARGET may be defined
   #endif
   // make sure we have a supported CONFIG_IDF_TARGET_
-  #if !defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(CONFIG_IDF_TARGET_ESP32S2) && !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
+  #if !defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(CONFIG_IDF_TARGET_ESP32S2) && !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6) && !defined(CONFIG_IDF_TARGET_ESP32P4)
     #error please fix your build environment. No supported CONFIG_IDF_TARGET was defined
   #endif
   #if CONFIG_IDF_TARGET_ESP32_SOLO || CONFIG_IDF_TARGET_ESP32SOLO
@@ -403,7 +406,7 @@ void WLED::loop()
     lastWifiState = WiFi.status();
     DEBUG_PRINT(F("State time: "));      DEBUG_PRINTLN(wifiStateChangedTime);
     DEBUG_PRINT(F("NTP last sync: "));   DEBUG_PRINTLN(ntpLastSyncTime);
-    DEBUG_PRINT(F("Client IP: "));       DEBUG_PRINTLN(Network.localIP());
+    DEBUG_PRINT(F("Client IP: "));       DEBUG_PRINTLN(WLEDNetwork.localIP());
     if (loops > 0) { // avoid division by zero
       DEBUG_PRINT(F("Loops/sec: "));       DEBUG_PRINTLN(loops / 30);
       DEBUG_PRINT(F("UM time[ms]: "));     DEBUG_PRINT(avgUsermodMillis/loops); DEBUG_PRINT("/");DEBUG_PRINTLN(maxUsermodMillis);
@@ -595,7 +598,11 @@ void WLED::setup()
   USER_PRINT(F("CPU:   ")); USER_PRINT(ESP.getChipModel());
   #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 3) // use the full revision if we can
     esp_chip_info_t chip_info; esp_chip_info(&chip_info);
+    #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    USER_PRINTF(" v%u.%u", unsigned(chip_info.revision / 100), unsigned(chip_info.revision % 100));  // IDF 5.x: revision is major*100+minor
+    #else
     USER_PRINTF(" v%u.%u", unsigned(chip_info.full_revision / 100), unsigned(chip_info.full_revision % 100));
+    #endif
   #else
     USER_PRINT(F(" rev.")); USER_PRINT(ESP.getChipRevision());
   #endif
@@ -1181,6 +1188,12 @@ bool WLED::initEthernet()
     { ((int8_t)0xFE),       false }, // [9] = replaced with eth_clk_mode, mandatory
   };
   // update the clock pin....
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  if (es.eth_clk_mode == EMAC_CLK_EXT_IN) {
+    pinsToAllocate[9].pin = 50;   // RMII ref clock, input from the PHY
+    pinsToAllocate[9].isOutput = false;
+  } else
+#endif
   if (es.eth_clk_mode == ETH_CLOCK_GPIO0_IN) {
     pinsToAllocate[9].pin = 0;
     pinsToAllocate[9].isOutput = false;
@@ -1223,6 +1236,10 @@ bool WLED::initEthernet()
   }
   #endif
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  if (!ETH.begin((eth_phy_type_t) es.eth_type, (int32_t) es.eth_address, (int) es.eth_mdc, (int) es.eth_mdio,
+                 (int) es.eth_power, (eth_clock_mode_t) es.eth_clk_mode)) {
+#else
   if (!ETH.begin(
                 (uint8_t) es.eth_address,
                 (int)     es.eth_power,
@@ -1231,6 +1248,7 @@ bool WLED::initEthernet()
                 (eth_phy_type_t)   es.eth_type,
                 (eth_clock_mode_t) es.eth_clk_mode
                 )) {
+#endif
     DEBUG_PRINTLN(F("initC: ETH.begin() failed"));
     // de-allocate the allocated pins
     for (managed_pin_type mpt : pinsToAllocate) {
@@ -1323,7 +1341,7 @@ void WLED::initInterfaces()
   DEBUG_PRINTLN(F("Init STA interfaces"));
 
 #ifndef WLED_DISABLE_HUESYNC
-  IPAddress ipAddress = Network.localIP();
+  IPAddress ipAddress = WLEDNetwork.localIP();
   if (hueIP[0] == 0) {
     hueIP[0] = ipAddress[0];
     hueIP[1] = ipAddress[1];
@@ -1349,7 +1367,7 @@ void WLED::initInterfaces()
         #endif
       #endif
     } else {
-      IPAddress ndIpAddress = Network.localIP();
+      IPAddress ndIpAddress = WLEDNetwork.localIP();
       netDebugPrintIP[0] = ndIpAddress[0];
       netDebugPrintIP[1] = ndIpAddress[1];
       netDebugPrintIP[2] = ndIpAddress[2];
@@ -1530,7 +1548,7 @@ void WLED::handleConnection()
     wasConnected = false;
     return;
   }
-  if (!Network.isConnected()) {
+  if (!WLEDNetwork.isConnected()) {
     if (interfacesInited) {
       USER_PRINTLN(F("Disconnected!"));
       interfacesInited = false;
@@ -1553,9 +1571,9 @@ void WLED::handleConnection()
   } else if (!interfacesInited) { //newly connected
     USER_PRINTLN("");
     USER_PRINT(F("Connected! IP address: http://"));
-    USER_PRINT(Network.localIP());
-    if (Network.isEthernet()) {
-     #if ESP32
+    USER_PRINT(WLEDNetwork.localIP());
+    if (WLEDNetwork.isEthernet()) {
+     #if defined(ESP32)
      USER_PRINTLN(" via Ethernet (disabling WiFi)");
      WiFi.disconnect(true);
      #endif

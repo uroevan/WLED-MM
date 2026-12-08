@@ -305,8 +305,12 @@ BusPwm::BusPwm(BusConfig &bc) : Bus(bc.type, bc.start, bc.autoWhite) {
     #ifdef ESP8266
     pinMode(_pins[i], OUTPUT);
     #else
+    #if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcAttach(_pins[i], _frequency, 8);  // core 3.x: LEDC is addressed by pin
+    #else
     ledcSetup(_ledcStart + i, _frequency, 8);
     ledcAttachPin(_pins[i], _ledcStart + i);
+    #endif
     #endif
     USER_PRINT(" "); USER_PRINT(currentPin);
   }
@@ -405,7 +409,11 @@ void BusPwm::show() {
     #ifdef ESP8266
     analogWrite(_pins[i], scaled);
     #else
+    #if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(_pins[i], scaled);
+    #else
     ledcWrite(_ledcStart + i, scaled);
+    #endif
     #endif
   }
 }
@@ -427,7 +435,11 @@ void BusPwm::deallocatePins() {
     #ifdef ESP8266
     digitalWrite(_pins[i], LOW); //turn off PWM interrupt
     #else
+    #if ESP_ARDUINO_VERSION_MAJOR >= 3
+    if (_ledcStart < 16) ledcDetach(_pins[i]);
+    #else
     if (_ledcStart < 16) ledcDetachPin(_pins[i]);
+    #endif
     #endif
   }
   #ifdef ARDUINO_ARCH_ESP32
@@ -794,6 +806,29 @@ BusHub75Matrix::BusHub75Matrix(BusConfig &bc) : Bus(bc.type, bc.start, bc.autoWh
   mxconfig.gpio.c = 48;
   mxconfig.gpio.d = 35;
   mxconfig.gpio.e = 21;
+
+#elif defined(CONFIG_IDF_TARGET_ESP32P4) // ESP32-P4 (PARLIO driver) - Waveshare ESP32-P4-WIFI6-POE-ETH
+
+  // all pins are on the 40-pin header, and avoid ethernet (28-31,34,35,49-52), SD card (39-45), audio (9-13,53),
+  // C6 link (6,14-19,54), UART0 (37,38), I2C (7,8), 32kHz crystal (0,1) and USB-JTAG (24,25)
+  USER_PRINTLN("MatrixPanel_I2S_DMA - ESP32-P4 Waveshare POE-ETH config");
+
+  mxconfig.gpio.r1 = 2;
+  mxconfig.gpio.g1 = 3;
+  mxconfig.gpio.b1 = 4;
+  mxconfig.gpio.r2 = 5;
+  mxconfig.gpio.g2 = 20;
+  mxconfig.gpio.b2 = 21;
+
+  mxconfig.gpio.lat = 33;
+  mxconfig.gpio.oe  = 46;
+  mxconfig.gpio.clk = 47;
+
+  mxconfig.gpio.a = 22;
+  mxconfig.gpio.b = 23;
+  mxconfig.gpio.c = 26;
+  mxconfig.gpio.d = 27;
+  mxconfig.gpio.e = 32;
 
 #elif defined(CONFIG_IDF_TARGET_ESP32S3) && defined(BOARD_HAS_PSRAM)// ESP32-S3 with PSRAM
 

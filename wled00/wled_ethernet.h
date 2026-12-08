@@ -17,6 +17,15 @@
 //              ETH_CLOCK_GPIO0_OUT   == ESP32 provides 50MHz clock output via GPIO0
 //              ETH_CLOCK_GPIO16_OUT  == ESP32 provides 50MHz clock output via GPIO16
 //              ETH_CLOCK_GPIO17_OUT  == ESP32 provides 50MHz clock output via GPIO17
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+// ESP32-P4 uses a fixed RMII pinout and emac_rmii_clock_mode_t. The classic-ESP32 clock modes below are placeholders
+// (unused on P4) so the shared board table still compiles.
+  #define ETH_CLOCK_GPIO0_IN   ((eth_clock_mode_t)10)
+  #define ETH_CLOCK_GPIO0_OUT  ((eth_clock_mode_t)11)
+  #define ETH_CLOCK_GPIO16_OUT ((eth_clock_mode_t)12)
+  #define ETH_CLOCK_GPIO17_OUT ((eth_clock_mode_t)13)
+#endif
+
 typedef struct EthernetSettings {
   uint8_t        eth_address;
   int            eth_power;

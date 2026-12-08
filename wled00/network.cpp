@@ -10,6 +10,15 @@
 // can they be re-assigned through IOMUX / GPIO matrix.
 // See https://docs.espressif.com/projects/esp-idf/en/latest/esp32/hw-reference/esp32/get-started-ethernet-kit-v1.1.html#ip101gri-phy-interface
 const managed_pin_type esp32_nonconfigurable_ethernet_pins[WLED_ETH_RSVD_PINS_COUNT] = {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+    { 49, true  }, // RMII EMAC TX EN
+    { 34, true  }, // RMII EMAC TXD0
+    { 35, true  }, // RMII EMAC TXD1
+    { 29, false }, // RMII EMAC RXD0
+    { 30, false }, // RMII EMAC RXD1
+    { 28, false }, // RMII EMAC CRS_DV
+};
+#else
     { 21, true  }, // RMII EMAC TX EN  == When high, clocks the data on TXD0 and TXD1 to transmitter
     { 19, true  }, // RMII EMAC TXD0   == First bit of transmitted data
     { 22, true  }, // RMII EMAC TXD1   == Second bit of transmitted data
@@ -17,6 +26,7 @@ const managed_pin_type esp32_nonconfigurable_ethernet_pins[WLED_ETH_RSVD_PINS_CO
     { 26, false }, // RMII EMAC RXD1   == Second bit of received data
     { 27, true  }, // RMII EMAC CRS_DV == Carrier Sense and RX Data Valid
 };
+#endif
 
 const ethernet_settings ethernetBoards[] = {
   // None
@@ -176,6 +186,16 @@ const ethernet_settings ethernetBoards[] = {
     18,                  // eth_mdio
     ETH_PHY_LAN8720,     // eth_type
     ETH_CLOCK_GPIO0_IN   // eth_clk_mode
+  },
+
+ // WLED_ETH_WAVESHARE_P4 (16) - Waveshare ESP32-P4-WIFI6-POE-ETH
+  {
+    1,                   // eth_address
+    51,                  // eth_power (PHY reset)
+    31,                  // eth_mdc
+    52,                  // eth_mdio
+    ETH_PHY_IP101,       // eth_type
+    EMAC_CLK_EXT_IN      // eth_clk_mode (50MHz from PHY on GPIO50)
   }
 
   //WLEDMM: Olimex-ESP32-Gateway (like QuinLed-ESP32-Ethernet
@@ -228,7 +248,7 @@ void WiFiEvent(WiFiEvent_t event)
       DEBUG_PRINTLN(F("ETH Started"));
       break;
     case SYSTEM_EVENT_ETH_GOT_IP:
-      if (Network.isEthernet()) {
+      if (WLEDNetwork.isEthernet()) {
         if (!apActive) {
           DEBUG_PRINTLN(F("WiFi Connected *and* ETH Connected. Disabling WIFi"));
           WiFi.disconnect(true);

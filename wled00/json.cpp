@@ -29,6 +29,10 @@
 #include <esp32s3/rom/rtc.h>
 #elif CONFIG_IDF_TARGET_ESP32 // ESP32/PICO-D4
 #include <esp32/rom/rtc.h>
+#elif CONFIG_IDF_TARGET_ESP32P4
+#include <esp_rom_sys.h>
+#include <esp_chip_info.h>
+#define rtc_get_reset_reason(core) esp_rom_get_reset_reason(core)  // removed in IDF 5.x
 #endif
 #else // ESP32 Before IDF 4.0
 #include <rom/rtc.h>
@@ -1190,10 +1194,14 @@ void serializeInfo(JsonObject root)
   // use the full revision if we can
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
+    #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    #define full_revision revision  // IDF 5.x: 'revision' already holds major*100+minor
+    #endif
     snprintf(msgbuf, sizeof(msgbuf)-1, "%s v%u.%u",
         ESP.getChipModel(),
         unsigned(chip_info.full_revision / 100),   // full revision is in (major * 100 + minor) format
         unsigned(chip_info.full_revision % 100));
+    #undef full_revision
 #else
   snprintf(msgbuf, sizeof(msgbuf)-1, "%s rev.%d", ESP.getChipModel(), ESP.getChipRevision());
 #endif
@@ -1290,9 +1298,9 @@ void serializeInfo(JsonObject root)
   root[F("product")] = F(WLED_PRODUCT_NAME); //WLEDMM + Moustachauve/Wled-Native
   root["mac"] = escapedMac;
   char s[16] = "";
-  if (Network.isConnected())
+  if (WLEDNetwork.isConnected())
   {
-    IPAddress localIP = Network.localIP();
+    IPAddress localIP = WLEDNetwork.localIP();
     sprintf(s, "%d.%d.%d.%d", localIP[0], localIP[1], localIP[2], localIP[3]);
   }
   root["ip"] = s;
